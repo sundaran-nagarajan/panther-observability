@@ -1,2 +1,106 @@
-# panther-observability
-Independent observability demo: Grafana Alloy, Prometheus, Loki, Tempo and Grafana
+# Panther Observability Demo
+
+A small, independent observability stack that shows how **metrics, logs and traces** flow from an application into Grafana, and how to use all three to investigate a problem.
+
+> **Independent project.** Built from scratch to practise and demonstrate observability concepts I used professionally. It contains no employer code, configuration, dashboards, infrastructure details or data.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    APP[Demo app] -- OTLP traces --> ALLOY[Grafana Alloy]
+    APP -- /metrics scrape --> ALLOY
+    DOCKER[Container logs] --> ALLOY
+    ALLOY -- remote_write --> PROM[Prometheus]
+    ALLOY -- push --> LOKI[Loki]
+    ALLOY -- OTLP --> TEMPO[Tempo]
+    PROM --> GRAFANA[Grafana]
+    LOKI --> GRAFANA
+    TEMPO --> GRAFANA
+```
+
+## The three signals
+
+| Signal | What it answers | How it flows here |
+|---|---|---|
+| Metrics | *That* something is wrong (rate, errors, latency) | Alloy scrapes `/metrics` and remote-writes to Prometheus |
+| Logs | *What* happened | App writes JSON to stdout, Alloy reads Docker container logs and pushes to Loki |
+| Traces | *Where* the time went | App sends OTLP/HTTP to Alloy, Alloy forwards to Tempo |
+
+Logs include the `trace_id`, and Grafana is configured so a log line links to its trace.
+
+## Components
+
+| Component | Version |
+|---|---|
+| Grafana Alloy | v1.23.0 |
+| Prometheus | v3.17.0 |
+| Loki | 3.7.0 |
+| Tempo | 2.9.0 |
+| Grafana | 13.4.1 |
+| Demo app | Python 3.12, Flask, Gunicorn, OpenTelemetry |
+
+## Run it
+
+Requirements: Docker with Docker Compose.
+
+```bash
+cp .env.example .env        # then set your own GRAFANA_ADMIN_PASSWORD
+docker compose up -d --build
+./scripts/generate-load.sh  # Ctrl+C to stop
+```
+
+- Grafana: http://localhost:3000 (user `admin`, password from `.env`)
+- Prometheus: http://localhost:9090
+- Alloy UI: http://localhost:12345
+- Demo app: http://localhost:8081
+
+Stop with `docker compose down` (add `-v` to delete stored data).
+
+## What I verified
+
+Tested locally on Windows 11 (WSL 2 and Docker Desktop):
+
+- Metrics reach Prometheus (`up{job="demo-app"}` and `http_requests_total` return data)
+- Logs reach Loki and can be queried with `{service_name="app"} | json`
+- Traces reach Tempo and show request spans with a child span
+- The provisioned dashboard shows request rate, error ratio, p95 latency and warning/error logs
+- A Loki log line links to its trace in Tempo
+
+## Troubleshooting scenario: slow requests
+
+![Dashboard](docs/screenshots/01-dashboard.png)
+
+**Symptom.** [EDIT: what the dashboard showed, e.g. p95 latency for a path rose to about X seconds.]
+
+**Trace.** [EDIT: which span dominated the slowest trace and how long it took.]
+
+![Slow trace](docs/screenshots/02-slow-trace.png)
+
+**Logs.** [EDIT: the log message found using the trace ID.]
+
+![Trace logs](docs/screenshots/03-trace-logs.png)
+
+**Conclusion.** [EDIT: your own conclusion from the evidence, including whether concurrent requests made it worse.]
+
+**How the signals work together.** The metric showed *which endpoint* was slow, the trace showed *which step* was slow, and the log for the same trace ID showed *what the application reported*.
+
+## Limitations
+
+- Single-node local demo. Nothing here is production-ready.
+- No alerting rules.
+- No authentication on Prometheus, Loki or Tempo (ports are bound to localhost only).
+- Alloy reads the Docker socket to collect logs, which grants broad access to the Docker API. Acceptable for a local demo, but not for production.
+- The demo app is synthetic, with simulated slow and failing endpoints.
+- Telemetry retention and storage sizing are not tuned.
+
+## Possible next steps
+
+- Alert rules for error ratio and latency
+- Exemplars linking metrics directly to traces
+- Run the stack on Kubernetes with Helm
+- Collect logs without the Docker socket
+
+## Licence
+
+MIT
