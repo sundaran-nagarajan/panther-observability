@@ -69,19 +69,21 @@ Tested locally on Windows 11 (WSL 2 and Docker Desktop):
 
 ## Troubleshooting scenario: slow requests
 
+I generated steady traffic plus a burst of 15 concurrent calls to the `/slow` endpoint, then investigated using all three signals. The slowness is a simulated fault built into the demo app.
+
 ![Dashboard](docs/screenshots/01-dashboard.png)
 
-**Symptom.** [EDIT: what the dashboard showed, e.g. p95 latency for a path rose to about X seconds.]
+**1. Metrics: which endpoint is slow?** The p95 latency panel showed `/slow` standing out well above the other endpoints, at 2 seconds or more.
 
-**Trace.** [EDIT: which span dominated the slowest trace and how long it took.]
+**2. Traces: which step is slow?** Searching Tempo for traces longer than one second returned `GET /slow` requests. In the slowest trace, the `inventory-lookup` child span accounted for most of the request time.
 
 ![Slow trace](docs/screenshots/02-slow-trace.png)
 
-**Logs.** [EDIT: the log message found using the trace ID.]
+**3. Logs: what did the application report?** Using the trace ID from that trace in Loki returned the application's own warning, `inventory lookup is slow`, for the same request.
 
 ![Trace logs](docs/screenshots/03-trace-logs.png)
 
-**Conclusion.** [EDIT: your own conclusion from the evidence, including whether concurrent requests made it worse.]
+**Conclusion.** The delay came from the simulated inventory lookup in `/slow`, which sleeps for 2 seconds by design. The metric identified the endpoint, the trace identified the step, and the log confirmed what the application reported.
 
 **How the signals work together.** The metric showed *which endpoint* was slow, the trace showed *which step* was slow, and the log for the same trace ID showed *what the application reported*.
 
